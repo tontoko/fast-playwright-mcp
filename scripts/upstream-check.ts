@@ -458,6 +458,25 @@ async function fetchWindowFiles(
   return { files, truncated: files.length >= COMPARE_FILES_LIMIT };
 }
 
+function fetchAllWindowFiles(
+  repository: string,
+  windows: readonly CompareWindow[]
+): Promise<{ collected: ChangedFile[][]; truncated: boolean }> {
+  // Fetch per-commit windows sequentially to stay within GitHub rate limits.
+  return windows.reduce<
+    Promise<{ collected: ChangedFile[][]; truncated: boolean }>
+  >(
+    async (previousPromise, window) => {
+      const state = await previousPromise;
+      const result = await fetchWindowFiles(repository, window);
+      state.collected.push(result.files);
+      state.truncated ||= result.truncated;
+      return state;
+    },
+    Promise.resolve({ collected: [], truncated: false })
+  );
+}
+
 async function loadNetworkComparison(
   repository: string,
   reviewedCommit: string,
@@ -511,14 +530,11 @@ async function loadNetworkComparison(
     reviewedCommit,
     latest.sha
   );
-  truncated ||= windowsTruncated;
-  const collected: ChangedFile[][] = [];
-  for (const window of windows) {
-    // biome-ignore lint/nursery/noAwaitInLoop: per-commit windows are fetched sequentially to stay within GitHub rate limits.
-    const result = await fetchWindowFiles(repository, window);
-    collected.push(result.files);
-    truncated ||= result.truncated;
-  }
+  const { collected, truncated: fetchTruncated } = await fetchAllWindowFiles(
+    repository,
+    windows
+  );
+  truncated ||= windowsTruncated || fetchTruncated;
   const files = mergeCompareFiles(collected);
 
   return {
