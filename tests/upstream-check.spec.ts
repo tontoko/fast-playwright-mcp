@@ -21,9 +21,9 @@ test('loads the pinned upstream manifest', async () => {
     '7e0457a7cbf88823bf0146d12c46ae12c6818247'
   );
   expect(manifest.playwrightReviewedCommit).toBe(
-    'cfe490d941f992655948eee8fd4fd94e1c4234bf'
+    '4222ebe7f99e30789ee65f29b14ac9f29f7ff9bd'
   );
-  expect(manifest.playwrightVersion).toBe('1.64.1');
+  expect(manifest.playwrightVersion).toBe('1.66.1');
 });
 
 test('classifies upstream paths deterministically', () => {
