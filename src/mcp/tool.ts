@@ -15,8 +15,7 @@
  */
 
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import type { ToolSchema } from './types.js';
 
 export type { ToolEffect, ToolSchema } from './types.js';
@@ -102,15 +101,13 @@ export function compactJsonSchema(value: unknown): unknown {
   return compacted;
 }
 
-export function toMcpTool<T extends z.Schema>(tool: ToolSchema<T>): Tool {
+export function toMcpTool<T extends z.ZodType>(tool: ToolSchema<T>): Tool {
   const cached = mcpToolCache.get(tool);
   if (cached) {
     return cached;
   }
 
-  const jsonSchema = zodToJsonSchema(tool.inputSchema, {
-    strictUnions: true,
-  });
+  const jsonSchema = z.toJSONSchema(tool.inputSchema);
   const compactInputSchema = compactJsonSchema(jsonSchema) as Record<
     string,
     unknown

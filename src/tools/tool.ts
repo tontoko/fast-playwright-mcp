@@ -23,20 +23,18 @@ export type ModalState = FileUploadModalState | DialogModalState;
 // biome-ignore lint/suspicious/noConfusingVoidType: tool handlers return no value unless forwarding a raw MCP response.
 export type ToolHandlerValue = void | ToolResponse;
 
-export type Tool<
-  Input extends z.ZodType = z.ZodType<unknown, z.ZodTypeDef, unknown>,
-> = {
+export type Tool<Input extends z.ZodType = z.ZodType> = {
   capability: ToolCapability;
   schema: ToolSchema<Input>;
-  handle: (
+  handle(
     context: Context,
     params: z.output<Input>,
     response: Response,
     signal?: AbortSignal
-  ) => Promise<ToolHandlerValue>;
+  ): Promise<ToolHandlerValue>;
 };
 
-export type AnyTool = Tool<z.ZodTypeAny>;
+export type AnyTool = Tool<z.ZodType>;
 
 export function defineTool<Input extends z.ZodType>(
   tool: Tool<Input>

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { compactJsonSchema, toMcpTool } from '../src/mcp/tool.js';
 import { allTools } from '../src/tools.js';
 
@@ -122,7 +121,7 @@ test('schema compaction preserves literal values that contain annotation-like ke
 
 test('the complete tool catalog keeps a substantial schema payload reduction', () => {
   const rawSchemas = allTools.map((tool) =>
-    zodToJsonSchema(tool.schema.inputSchema, { strictUnions: true })
+    z.toJSONSchema(tool.schema.inputSchema)
   );
   const compactSchemas = allTools.map(
     (tool) => toMcpTool(tool.schema).inputSchema

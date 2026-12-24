@@ -13,6 +13,7 @@ import type { FullConfig } from './config.js';
 import { Context } from './context.js';
 import type * as mcpServer from './mcp/server.js';
 import { Response } from './response.js';
+import type { ExpectationOptions } from './schemas/expectation.js';
 import { SessionLog } from './session-log.js';
 import type { ToolRegistry } from './tools/catalog/registry.js';
 import { ToolVisibility } from './tools/catalog/visibility.js';
@@ -173,7 +174,11 @@ export class BrowserServerBackend implements mcpServer.ServerBackend {
     }
 
     const context = this._context;
-    const parsedArguments = tool.schema.inputSchema.parse(rawArguments || {});
+    const parsedArguments = tool.schema.inputSchema.parse(
+      rawArguments || {}
+    ) as Record<string, unknown> & {
+      expectation?: ExpectationOptions;
+    };
     const response = new Response(
       context,
       tool.schema.name,

@@ -21,7 +21,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import zodToJsonSchema from 'zod-to-json-schema';
+import { z } from 'zod';
 
 import { allTools } from '../lib/tools.js';
 
@@ -99,7 +99,7 @@ function formatToolForReadme(tool) {
   lines.push(`  - Description: ${tool.description}`);
 
   const inputSchema = /** @type {any} */ (
-    zodToJsonSchema(tool.inputSchema || {})
+    z.toJSONSchema(tool.inputSchema || z.object({}))
   );
 
   lines.push(...formatParameters(inputSchema));

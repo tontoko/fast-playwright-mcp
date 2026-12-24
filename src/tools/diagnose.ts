@@ -24,7 +24,7 @@ const diagnoseSchema = z
         text: z.string().optional(),
         role: z.string().optional(),
         tagName: z.string().optional(),
-        attributes: z.record(z.string()).optional(),
+        attributes: z.record(z.string(), z.string()).optional(),
       })
       .optional()
       .describe('Search for specific elements and include them in the report'),

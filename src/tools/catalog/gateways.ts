@@ -45,7 +45,7 @@ const catalogSchema = z.discriminatedUnion('action', [
 
 const dispatchSchema = z.object({
   tool: z.string().min(1),
-  arguments: z.record(z.unknown()).optional().default({}),
+  arguments: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export type CatalogGatewayOptions = {

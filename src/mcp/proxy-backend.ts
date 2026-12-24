@@ -17,7 +17,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { z } from 'zod';
-import { defineTool, type Tool } from '../tools/tool.js';
+import { type AnyTool, defineTool } from '../tools/tool.js';
 import { logUnhandledError } from '../utils/log.js';
 import { packageJSON } from '../utils/package.js';
 import type { ServerBackend, ToolResponse, ToolSchema } from './server.js';
@@ -39,10 +39,8 @@ export class ProxyBackend implements ServerBackend {
 
   private readonly _clientFactories: ClientFactoryList;
   private _currentClient: Client | undefined;
-  private readonly _contextSwitchTool: Tool<
-    z.ZodObject<{ name: z.ZodEnum<[string, ...string[]]> }>
-  >;
-  private _tools: ToolSchema<z.ZodTypeAny>[] = [];
+  private readonly _contextSwitchTool: AnyTool;
+  private _tools: ToolSchema[] = [];
   private _server: Server | undefined;
 
   constructor(clientFactories: ClientFactoryList) {
@@ -55,7 +53,7 @@ export class ProxyBackend implements ServerBackend {
     await this._setCurrentClient(this._clientFactories[0]);
   }
 
-  tools(): ToolSchema<z.ZodTypeAny>[] {
+  tools(): ToolSchema[] {
     if (this._clientFactories.length === 1) {
       return this._tools;
     }
@@ -63,7 +61,7 @@ export class ProxyBackend implements ServerBackend {
   }
 
   async callTool(
-    schema: ToolSchema<z.ZodTypeAny>,
+    schema: ToolSchema,
     rawArguments: Record<string, unknown> | undefined
   ): Promise<ToolResponse> {
     if (schema.name === this._contextSwitchTool.schema.name) {
@@ -107,9 +105,7 @@ export class ProxyBackend implements ServerBackend {
     }
   }
 
-  private _defineContextSwitchTool(): Tool<
-    z.ZodObject<{ name: z.ZodEnum<[string, ...string[]]> }>
-  > {
+  private _defineContextSwitchTool(): AnyTool {
     return defineTool({
       capability: 'core',
 
@@ -138,7 +134,7 @@ export class ProxyBackend implements ServerBackend {
       handle() {
         throw new Error('Unreachable');
       },
-    }) as Tool<z.ZodObject<{ name: z.ZodEnum<[string, ...string[]]> }>>;
+    });
   }
 
   private async _setCurrentClient(factory: ClientFactory) {
