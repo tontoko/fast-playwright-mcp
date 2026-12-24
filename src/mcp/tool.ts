@@ -75,6 +75,67 @@ function compactSchemaValue(value: unknown): unknown {
     : compactJsonSchema(value);
 }
 
+const DEDUPE_MIN_SERIALIZED_LENGTH = 120;
+
+type JsonObject = Record<string, unknown>;
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function jsonPointer(path: string[]): string {
+  if (path.length === 0) {
+    return '#';
+  }
+  const escaped = path.map((segment) =>
+    segment.replaceAll('~', '~0').replaceAll('/', '~1')
+  );
+  return `#/${escaped.join('/')}`;
+}
+
+function isTautologicalPropertyNames(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const keys = Object.keys(value).filter(
+    (key) => !(OMITTED_SCHEMA_KEYS.has(key) && typeof value[key] === 'string')
+  );
+  return keys.length === 1 && keys[0] === 'type' && value.type === 'string';
+}
+
+function compactSchemaProperty(key: string, child: unknown): unknown {
+  if (SCHEMA_MAP_KEYS.has(key)) {
+    return compactSchemaMap(child);
+  }
+  if (SCHEMA_ARRAY_KEYS.has(key) || SCHEMA_VALUE_KEYS.has(key)) {
+    return compactSchemaValue(child);
+  }
+  if (key === 'dependencies') {
+    return compactDependencies(child);
+  }
+  return child;
+}
+
+function addClosedObjectDefaults(
+  compacted: Record<string, unknown>
+): Record<string, unknown> {
+  // Zod 4 input schemas omit additionalProperties for stripping objects.
+  // Restore the previous closed-object contract for compatible clients.
+  const hasCombinator =
+    compacted.anyOf !== undefined ||
+    compacted.oneOf !== undefined ||
+    compacted.allOf !== undefined ||
+    compacted.$ref !== undefined;
+  if (
+    compacted.type === 'object' &&
+    compacted.additionalProperties === undefined &&
+    !hasCombinator
+  ) {
+    compacted.additionalProperties = false;
+  }
+  return compacted;
+}
+
 export function compactJsonSchema(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(compactJsonSchema);
@@ -84,21 +145,135 @@ export function compactJsonSchema(value: unknown): unknown {
   }
 
   const compacted: Record<string, unknown> = {};
+  const hasAnyOf = Object.hasOwn(value, 'anyOf');
   for (const [key, child] of Object.entries(value)) {
     if (OMITTED_SCHEMA_KEYS.has(key) && typeof child === 'string') {
       continue;
     }
-    if (SCHEMA_MAP_KEYS.has(key)) {
-      compacted[key] = compactSchemaMap(child);
-    } else if (SCHEMA_ARRAY_KEYS.has(key) || SCHEMA_VALUE_KEYS.has(key)) {
-      compacted[key] = compactSchemaValue(child);
-    } else if (key === 'dependencies') {
-      compacted[key] = compactDependencies(child);
-    } else {
-      compacted[key] = child;
+    if (key === 'propertyNames' && isTautologicalPropertyNames(child)) {
+      continue;
     }
+    // Zod 4 emits oneOf for discriminated unions; keep the legacy anyOf shape
+    // understood by existing MCP clients.
+    const outputKey = key === 'oneOf' && !hasAnyOf ? 'anyOf' : key;
+    compacted[outputKey] = compactSchemaProperty(key, child);
   }
-  return compacted;
+
+  return addClosedObjectDefaults(compacted);
+}
+
+function dedupeSchemaMap(
+  value: unknown,
+  key: string,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (!isJsonObject(value)) {
+    return value;
+  }
+  const result: JsonObject = {};
+  for (const [name, child] of Object.entries(value)) {
+    result[name] = dedupeSchemaNode(child, [...path, key, name], seen);
+  }
+  return result;
+}
+
+function dedupeSchemaArray(
+  value: unknown,
+  key: string,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  return value.map((child, index) =>
+    dedupeSchemaNode(child, [...path, key, String(index)], seen)
+  );
+}
+
+function dedupeSchemaValue(
+  value: unknown,
+  key: string,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (Array.isArray(value)) {
+    return dedupeSchemaArray(value, key, path, seen);
+  }
+  return isJsonObject(value)
+    ? dedupeSchemaNode(value, [...path, key], seen)
+    : value;
+}
+
+function dedupeDependencies(
+  value: unknown,
+  key: string,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (!isJsonObject(value)) {
+    return value;
+  }
+  const result: JsonObject = {};
+  for (const [name, dependency] of Object.entries(value)) {
+    result[name] = isJsonObject(dependency)
+      ? dedupeSchemaNode(dependency, [...path, key, name], seen)
+      : dependency;
+  }
+  return result;
+}
+
+function dedupeSchemaProperty(
+  child: unknown,
+  key: string,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (SCHEMA_MAP_KEYS.has(key)) {
+    return dedupeSchemaMap(child, key, path, seen);
+  }
+  if (SCHEMA_ARRAY_KEYS.has(key)) {
+    return dedupeSchemaArray(child, key, path, seen);
+  }
+  if (SCHEMA_VALUE_KEYS.has(key)) {
+    return dedupeSchemaValue(child, key, path, seen);
+  }
+  if (key === 'dependencies') {
+    return dedupeDependencies(child, key, path, seen);
+  }
+  return child;
+}
+
+function dedupeSchemaNode(
+  node: unknown,
+  path: string[],
+  seen: Map<string, string>
+): unknown {
+  if (!isJsonObject(node)) {
+    return node;
+  }
+
+  const serialized = JSON.stringify(node);
+  if (
+    serialized.length >= DEDUPE_MIN_SERIALIZED_LENGTH &&
+    node.type !== 'array'
+  ) {
+    const existing = seen.get(serialized);
+    if (existing) {
+      return { $ref: existing };
+    }
+    seen.set(serialized, jsonPointer(path));
+  }
+
+  for (const key of Object.keys(node)) {
+    node[key] = dedupeSchemaProperty(node[key], key, path, seen);
+  }
+  return node;
+}
+
+function deduplicateJsonSchema(value: unknown): unknown {
+  return dedupeSchemaNode(value, [], new Map());
 }
 
 export function toMcpTool<T extends z.ZodType>(tool: ToolSchema<T>): Tool {
@@ -107,11 +282,10 @@ export function toMcpTool<T extends z.ZodType>(tool: ToolSchema<T>): Tool {
     return cached;
   }
 
-  const jsonSchema = z.toJSONSchema(tool.inputSchema);
-  const compactInputSchema = compactJsonSchema(jsonSchema) as Record<
-    string,
-    unknown
-  >;
+  const jsonSchema = z.toJSONSchema(tool.inputSchema, { io: 'input' });
+  const compactInputSchema = deduplicateJsonSchema(
+    compactJsonSchema(jsonSchema)
+  ) as Record<string, unknown>;
   // The MCP protocol requires tool input schemas to declare an object root.
   // Zod unions of object schemas serialize as a root `anyOf` without `type`,
   // even though every accepted value is still an object. Preserve the union
