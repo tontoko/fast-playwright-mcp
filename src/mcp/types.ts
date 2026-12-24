@@ -11,7 +11,7 @@ export type ToolResponse = {
   isError?: boolean;
 };
 
-export type ToolSchema<Input extends z.ZodTypeAny = z.ZodTypeAny> = {
+export type ToolSchema<Input extends z.ZodType = z.ZodType> = {
   name: string;
   title: string;
   description: string;

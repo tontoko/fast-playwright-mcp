@@ -1,5 +1,4 @@
 import dotenv from 'dotenv';
-import type { z } from 'zod';
 import type { FullConfig } from '../config.js';
 import type { ServerBackend, ToolResponse, ToolSchema } from '../mcp/server.js';
 import { start } from '../mcp/transport.js';
@@ -25,12 +24,12 @@ class LoopToolsServerBackend implements ServerBackend {
   async initialize() {
     this._context = await Context.create(this._config);
   }
-  tools(): ToolSchema<z.ZodTypeAny>[] {
+  tools(): ToolSchema[] {
     return this._tools.map((tool) => tool.schema);
   }
 
   async callTool(
-    schema: ToolSchema<z.ZodTypeAny>,
+    schema: ToolSchema,
     rawArguments: Record<string, unknown> | undefined
   ): Promise<ToolResponse> {
     const tool = this._tools.find((t) => t.schema.name === schema.name);
@@ -41,7 +40,10 @@ class LoopToolsServerBackend implements ServerBackend {
       throw new Error('Context not initialized');
     }
     const parsedArguments = schema.inputSchema.parse(rawArguments || {});
-    return await tool.handle(this._context, parsedArguments);
+    return await tool.handle(
+      this._context,
+      parsedArguments as Parameters<typeof tool.handle>[1]
+    );
   }
   serverClosed() {
     this._context?.close().catch(() => {

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { compactJsonSchema, toMcpTool } from '../src/mcp/tool.js';
 import { allTools } from '../src/tools.js';
 
@@ -51,6 +50,47 @@ test('MCP tool schemas omit nested descriptions while preserving the tool summar
   expect(collectKeys(tool.inputSchema)).not.toContain('$schema');
   expect(JSON.stringify(tool.inputSchema)).toContain('selector');
   expect(JSON.stringify(tool.inputSchema)).toContain('timeout');
+});
+
+test('MCP tool schemas preserve legacy client compatibility details', () => {
+  const tool = toMcpTool({
+    name: 'browser_union',
+    title: 'Union tool',
+    description: 'Compatibility fields.',
+    type: 'readOnly',
+    inputSchema: z.discriminatedUnion('action', [
+      z.object({
+        action: z.literal('one'),
+        map: z.record(z.string(), z.unknown()),
+      }),
+      z.object({
+        action: z.literal('two'),
+        nested: z.object({ value: z.string() }),
+      }),
+    ]),
+  });
+  const schema = tool.inputSchema as Record<string, unknown>;
+  expect(schema).toHaveProperty('anyOf');
+  expect(schema).not.toHaveProperty('oneOf');
+  expect(schema).not.toHaveProperty('additionalProperties');
+  const branches = schema.anyOf as Record<string, unknown>[];
+  expect(branches[0]).toHaveProperty('additionalProperties', false);
+  expect(branches[1]).toHaveProperty('additionalProperties', false);
+  expect(JSON.stringify(schema)).not.toContain('propertyNames');
+
+  const batch = allTools.find(
+    (candidate) => candidate.schema.name === 'browser_batch_execute'
+  );
+  expect(batch).toBeDefined();
+  if (!batch) {
+    return;
+  }
+  const batchSchema = toMcpTool(batch.schema).inputSchema as {
+    properties: { globalExpectation: unknown };
+  };
+  expect(batchSchema.properties.globalExpectation).toEqual({
+    $ref: '#/properties/steps/items/properties/expectation',
+  });
 });
 
 test('MCP tool schemas preserve input fields named like schema annotations', () => {
@@ -122,7 +162,7 @@ test('schema compaction preserves literal values that contain annotation-like ke
 
 test('the complete tool catalog keeps a substantial schema payload reduction', () => {
   const rawSchemas = allTools.map((tool) =>
-    zodToJsonSchema(tool.schema.inputSchema, { strictUnions: true })
+    z.toJSONSchema(tool.schema.inputSchema)
   );
   const compactSchemas = allTools.map(
     (tool) => toMcpTool(tool.schema).inputSchema

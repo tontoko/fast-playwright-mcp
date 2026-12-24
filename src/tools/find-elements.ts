@@ -54,7 +54,7 @@ const findElementsSchema = z
         role: z.string().optional().describe('ARIA role to search for'),
         tagName: z.string().optional().describe('HTML tag name to search for'),
         attributes: z
-          .record(z.string())
+          .record(z.string(), z.string())
           .optional()
           .describe('Attributes to match'),
       })

@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type * as mcpServer from '../mcp/server.js';
 import type { Context } from './context.js';
-export type Tool<Input extends z.ZodTypeAny = z.ZodTypeAny> = {
+export type Tool<Input extends z.ZodType = z.ZodType> = {
   schema: mcpServer.ToolSchema<Input>;
   handle: (
     context: Context,
