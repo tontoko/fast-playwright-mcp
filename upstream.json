@@ -3,7 +3,7 @@
   "playwrightRepository": "microsoft/playwright",
   "reviewedCommit": "7e0457a7cbf88823bf0146d12c46ae12c6818247",
   "packageVersion": "0.0.79",
-  "playwrightVersion": "1.64.1",
-  "playwrightReviewedCommit": "cfe490d941f992655948eee8fd4fd94e1c4234bf",
-  "playwrightBranch": "release-1.64"
+  "playwrightVersion": "1.66.1",
+  "playwrightReviewedCommit": "4222ebe7f99e30789ee65f29b14ac9f29f7ff9bd",
+  "playwrightBranch": "release-1.66"
 }

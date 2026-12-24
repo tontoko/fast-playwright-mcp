@@ -12,9 +12,9 @@ import {
   generateNavigationCode,
 } from '../src/utils/common-formatters.js';
 
-const OLD_PLAYWRIGHT_VERSION = '1.63.0-alpha-2026-08-17';
+const OLD_PLAYWRIGHT_VERSION = '1.64.1';
 const MCP_REVIEWED_COMMIT = '7e0457a7cbf88823bf0146d12c46ae12c6818247';
-const PLAYWRIGHT_REVIEWED_COMMIT = 'cfe490d941f992655948eee8fd4fd94e1c4234bf';
+const PLAYWRIGHT_REVIEWED_COMMIT = '4222ebe7f99e30789ee65f29b14ac9f29f7ff9bd';
 const EXTENSION_ID = 'jakfalbnbhgkpmoaakfflhflbfpkailf';
 const OLD_ACTION_PINS = [
   '34e114876b0b11c390a56381ad16ebd13914f8d5',
@@ -107,7 +107,7 @@ test('upstream manifest and package record the reviewed current state', async ()
   expect(manifest.reviewedCommit).toBe(MCP_REVIEWED_COMMIT);
   expect(manifest.playwrightReviewedCommit).toBe(PLAYWRIGHT_REVIEWED_COMMIT);
   expect(manifest.packageVersion).toBe('0.0.79');
-  expect(manifest.playwrightVersion).toBe('1.64.1');
+  expect(manifest.playwrightVersion).toBe('1.66.1');
   expect(manifest.playwrightVersion).toBe(packageJSON.dependencies.playwright);
   expect(packageJSON.dependencies['playwright-core']).toBe(
     manifest.playwrightVersion

@@ -33,11 +33,6 @@
       ],
       "enabled": true,
       "environment": {}
-    },
-    "ultracite": {
-      "type": "remote",
-      "url": "https://www.ultracite.ai/api/mcp/mcp",
-      "enabled": true
     }
   }
 }
