@@ -65,6 +65,66 @@ export function contextFactory(config: FullConfig): BrowserContextFactory {
   }
   return new PersistentContextFactory(config);
 }
+
+function cloneBrowserConfig(
+  config: FullConfig,
+  overrides: Partial<FullConfig['browser']>
+): FullConfig {
+  const { launchOptions, contextOptions } = config.browser;
+  return {
+    ...config,
+    browser: {
+      ...config.browser,
+      ...overrides,
+      launchOptions: {
+        ...launchOptions,
+        args: launchOptions.args ? [...launchOptions.args] : undefined,
+      },
+      contextOptions: { ...contextOptions },
+    },
+  };
+}
+
+export function connectableContextFactories(
+  config: FullConfig
+): [BrowserContextFactory, ...BrowserContextFactory[]] {
+  const factories: BrowserContextFactory[] = [];
+  const add = (factory: BrowserContextFactory) => {
+    if (!factories.some(({ name }) => name === factory.name)) {
+      factories.push(factory);
+    }
+  };
+  add(contextFactory(config));
+  if (config.browser.cdpEndpoint) {
+    add(
+      contextFactory(
+        cloneBrowserConfig(config, {
+          remoteEndpoint: undefined,
+          cdpEndpoint: config.browser.cdpEndpoint,
+        })
+      )
+    );
+  }
+  add(
+    contextFactory(
+      cloneBrowserConfig(config, {
+        remoteEndpoint: undefined,
+        cdpEndpoint: undefined,
+        isolated: true,
+      })
+    )
+  );
+  add(
+    contextFactory(
+      cloneBrowserConfig(config, {
+        remoteEndpoint: undefined,
+        cdpEndpoint: undefined,
+        isolated: false,
+      })
+    )
+  );
+  return factories as [BrowserContextFactory, ...BrowserContextFactory[]];
+}
 export type ClientInfo = { name?: string; version?: string; rootPath?: string };
 export interface BrowserContextFactory {
   readonly name: string;
