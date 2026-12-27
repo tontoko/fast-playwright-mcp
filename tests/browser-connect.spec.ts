@@ -104,6 +104,29 @@ test('browser_connect switches from isolated to the configured CDP browser', asy
       arguments: { name: 'cdp' },
     })
   ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Switching connection methods requires closing the current browser.'
+    ),
+  });
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'cdp' },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Switching connection methods requires closing the current browser.'
+    ),
+  });
+  await client.callTool({ name: 'browser_close' });
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'cdp' },
+    })
+  ).toHaveResponse({
     result: 'Successfully changed connection method.',
   });
 
@@ -197,6 +220,18 @@ test('browser_connect launches persistent browser with optional cdpPort', async 
       arguments: { name: 'persistent' },
     })
   ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Switching connection methods requires closing the current browser.'
+    ),
+  });
+  await client.callTool({ name: 'browser_close' });
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'persistent' },
+    })
+  ).toHaveResponse({
     result: 'Successfully changed connection method.',
   });
 
@@ -219,4 +254,28 @@ test('browser_connect launches persistent browser with optional cdpPort', async 
       }
     })
     .toBe(false);
+});
+
+test('browser_connect allows switching while the browser is closed', async ({
+  startClient,
+}) => {
+  const { client } = await startClient({ args: ['--connect-tool'] });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'isolated' },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'persistent' },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
 });

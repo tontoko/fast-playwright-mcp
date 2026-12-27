@@ -29,6 +29,12 @@ import { packageJSON } from './utils/package.js';
 type NonEmptyArray<T> = [T, ...T[]];
 export type FactoryList = NonEmptyArray<BrowserContextFactory>;
 
+type ConnectionSelection = {
+  factory: BrowserContextFactory;
+  name: string;
+  cdpPort?: number;
+};
+
 const DISALLOWED_GATEWAY_TARGETS = new Set([
   'browser_tools',
   'browser_query',
@@ -263,15 +269,21 @@ export class BrowserServerBackend implements mcpServer.ServerBackend {
         type: 'action',
       },
       handle: async (_context, params, response) => {
-        const selectedFactory = this._selectConnectionFactory(
+        const selection = this._selectConnectionFactory(
           factories,
           params,
           response
         );
-        if (!selectedFactory) {
+        if (!selection) {
           return;
         }
-        await this._setContextFactory(selectedFactory);
+        if (this._context?.currentTab() !== undefined) {
+          response.addError(
+            'Switching connection methods requires closing the current browser. Open tabs will be discarded. Ask the user for confirmation, then call browser_close first and repeat browser_connect.'
+          );
+          return;
+        }
+        await this._setContextFactory(selection.factory);
         response.addResult('Successfully changed connection method.');
       },
     });
@@ -281,7 +293,7 @@ export class BrowserServerBackend implements mcpServer.ServerBackend {
     factories: FactoryList,
     params: { name?: string; method?: string; cdpPort?: number },
     response: Response
-  ): BrowserContextFactory | undefined {
+  ): ConnectionSelection | undefined {
     if (params.name && params.method && params.name !== params.method) {
       response.addError(
         `Conflicting connection methods: name="${params.name}" and method="${params.method}"`
@@ -303,8 +315,13 @@ export class BrowserServerBackend implements mcpServer.ServerBackend {
         : factories.find((factory) => factory.name === requestedName);
     if (!selectedFactory) {
       response.addError(`Unknown connection method: ${requestedName}`);
+      return;
     }
-    return selectedFactory;
+    return {
+      factory: selectedFactory,
+      name: requestedName,
+      cdpPort: params.cdpPort,
+    };
   }
 
   private _validateCdpPortSelection(
