@@ -1,6 +1,27 @@
-import { connectableContextFactories } from '../src/browser-context-factory.js';
+import { type AddressInfo, createServer } from 'node:net';
+import {
+  connectableContextFactories,
+  createLocalContextFactory,
+} from '../src/browser-context-factory.js';
 import { resolveConfig } from '../src/config.js';
 import { expect, test } from './fixtures.js';
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address() as AddressInfo;
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(address.port);
+      });
+    });
+  });
+}
 
 test('connectable factories expose configured browser modes', () => {
   const names = (config: Parameters<typeof resolveConfig>[0]) =>
@@ -98,4 +119,104 @@ test('browser_connect switches from isolated to the configured CDP browser', asy
   expect(browserContext.pages()[0].url()).toBe(server.HELLO_WORLD);
 
   await browserContext.pages()[0]?.close();
+});
+
+test('local context factories reject cdpPort for non-Chromium browsers', () => {
+  const config = resolveConfig({ browser: { browserName: 'firefox' } });
+  expect(() => createLocalContextFactory(config, 'persistent', 9222)).toThrow(
+    'cdpPort is only supported for Chromium-based browsers'
+  );
+});
+
+test('browser_connect rejects cdpPort without a local connection method', async ({
+  startClient,
+}) => {
+  const { client } = await startClient({ args: ['--connect-tool'] });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'extension', cdpPort: 9222 },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'cdpPort is only supported for persistent and isolated connection methods.'
+    ),
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { cdpPort: 9222 },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Specify a connection method with cdpPort (persistent or isolated).'
+    ),
+  });
+});
+
+test('browser_connect launches persistent browser with optional cdpPort', async ({
+  startClient,
+  server,
+  mcpBrowser,
+}) => {
+  test.skip(
+    !['chrome', 'msedge', 'chromium'].includes(mcpBrowser ?? ''),
+    'CDP is only supported for Chromium-based browsers'
+  );
+  const port = await getFreePort();
+  const { client } = await startClient({ args: ['--connect-tool'] });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'persistent', cdpPort: port },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_navigate',
+      arguments: { url: server.HELLO_WORLD },
+    })
+  ).toHaveResponse({
+    pageState: expect.stringContaining('Hello, world!'),
+  });
+
+  const versionResponse = await fetch(`http://127.0.0.1:${port}/json/version`);
+  expect(versionResponse.ok).toBe(true);
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'persistent' },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_navigate',
+      arguments: { url: server.HELLO_WORLD },
+    })
+  ).toHaveResponse({
+    pageState: expect.stringContaining('Hello, world!'),
+  });
+
+  await expect
+    .poll(async () => {
+      try {
+        await fetch(`http://127.0.0.1:${port}/json/version`);
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .toBe(false);
 });

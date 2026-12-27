@@ -26,6 +26,18 @@ MCP schemas are compacted once and cached by schema identity. Nested annotation 
 
 With `--connect-tool`, `browser_connect` switches between the configured default, persistent, isolated, CDP (when an endpoint is configured), and extension connection methods. Standard, remote, CDP, and extension-relay modes implement the same backend contract. Hidden tool lookup uses the complete registry in every mode.
 
+### Fixed CDP port for test automation
+
+Persistent and isolated Chromium launches (`chrome`, `msedge`, and `chromium`) accept an optional fixed `cdpPort` (1024-65535). This is particularly useful for test automation:
+
+- External Playwright sessions, CDP clients, and debugging tools can attach to the exact browser instance launched by the MCP server through a predictable `http://127.0.0.1:<cdpPort>` endpoint.
+- Test harnesses can allocate a known port before starting a run, so scripts and CI jobs do not need to discover a random port from a profile directory or browser log.
+- A stable endpoint makes it practical to combine MCP-driven browser setup with independent CDP-based inspection, tracing, network interception, or assertions from the test framework.
+- Switching back to `persistent` or `isolated` without `cdpPort` disposes the previous context, closes the browser, and releases the port, so a test run can explicitly choose between debuggable and non-debuggable browser launches.
+- Fixed ports are intentionally used instead of `0`: Chrome's `--remote-debugging-port=0` chooses an ephemeral port whose value is only available after launch through `DevToolsActivePort`, which is unsuitable for preconfigured test automation clients.
+
+The port is not a general-purpose remote endpoint: it is only supported for local Chromium-based launches, must be in the fixed range, and still follows the normal profile-lock rules when the same `userDataDir` is used.
+
 ## Output and response boundaries
 
 Repository-managed files are reserved through `OutputManager` and finalized after writing. Cleanup is serialized, ignores symbolic links, protects the active target, and removes the oldest completed files first when a configured size limit is exceeded.

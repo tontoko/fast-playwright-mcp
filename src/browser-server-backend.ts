@@ -8,7 +8,11 @@ import {
   dashboardResources,
   readDashboardResource,
 } from './apps/dashboard/resource.js';
-import type { BrowserContextFactory } from './browser-context-factory.js';
+import {
+  type BrowserContextFactory,
+  createLocalContextFactory,
+  type LocalConnectionMode,
+} from './browser-context-factory.js';
 import type { FullConfig } from './config.js';
 import { Context } from './context.js';
 import type * as mcpServer from './mcp/server.js';
@@ -241,32 +245,81 @@ export class BrowserServerBackend implements mcpServer.ServerBackend {
       schema: {
         name: 'browser_connect',
         title: 'Connect to a browser context',
-        description: 'Switch between configured browser connection methods.',
+        description:
+          'Switch between configured browser connection methods, optionally launching Chromium with a local CDP port.',
         inputSchema: z.object({
           name: factoryNameSchema.optional(),
           method: factoryNameSchema.optional(),
+          cdpPort: z
+            .number()
+            .int()
+            .min(1024)
+            .max(65_535)
+            .optional()
+            .describe(
+              'Fixed local CDP port for a launched Chromium browser; useful for attaching test automation clients'
+            ),
         }),
         type: 'action',
       },
       handle: async (_context, params, response) => {
-        if (params.name && params.method && params.name !== params.method) {
-          response.addError(
-            `Conflicting connection methods: name="${params.name}" and method="${params.method}"`
-          );
-          return;
-        }
-        const requestedName = params.name ?? params.method ?? factories[0].name;
-        const selectedFactory = factories.find(
-          (factory) => factory.name === requestedName
+        const selectedFactory = this._selectConnectionFactory(
+          factories,
+          params,
+          response
         );
         if (!selectedFactory) {
-          response.addError(`Unknown connection method: ${requestedName}`);
           return;
         }
         await this._setContextFactory(selectedFactory);
         response.addResult('Successfully changed connection method.');
       },
     });
+  }
+
+  private _selectConnectionFactory(
+    factories: FactoryList,
+    params: { name?: string; method?: string; cdpPort?: number },
+    response: Response
+  ): BrowserContextFactory | undefined {
+    if (params.name && params.method && params.name !== params.method) {
+      response.addError(
+        `Conflicting connection methods: name="${params.name}" and method="${params.method}"`
+      );
+      return;
+    }
+    const explicitName = params.name ?? params.method;
+    if (params.cdpPort !== undefined) {
+      const validationError = this._validateCdpPortSelection(explicitName);
+      if (validationError) {
+        response.addError(validationError);
+        return;
+      }
+    }
+    const requestedName = explicitName ?? factories[0].name;
+    const selectedFactory =
+      params.cdpPort !== undefined && this._isLocalConnectionMode(requestedName)
+        ? createLocalContextFactory(this._config, requestedName, params.cdpPort)
+        : factories.find((factory) => factory.name === requestedName);
+    if (!selectedFactory) {
+      response.addError(`Unknown connection method: ${requestedName}`);
+    }
+    return selectedFactory;
+  }
+
+  private _validateCdpPortSelection(
+    name: string | undefined
+  ): string | undefined {
+    if (!name) {
+      return 'Specify a connection method with cdpPort (persistent or isolated).';
+    }
+    if (!this._isLocalConnectionMode(name)) {
+      return 'cdpPort is only supported for persistent and isolated connection methods.';
+    }
+  }
+
+  private _isLocalConnectionMode(name: string): name is LocalConnectionMode {
+    return name === 'persistent' || name === 'isolated';
   }
 
   private async _setContextFactory(newFactory: BrowserContextFactory) {

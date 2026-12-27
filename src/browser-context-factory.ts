@@ -85,6 +85,35 @@ function cloneBrowserConfig(
   };
 }
 
+const REMOTE_DEBUGGING_PORT_ARG_PATTERN = /^--remote-debugging-port(?:=.*)?$/u;
+
+export type LocalConnectionMode = 'persistent' | 'isolated';
+
+export function createLocalContextFactory(
+  config: FullConfig,
+  mode: LocalConnectionMode,
+  cdpPort?: number
+): BrowserContextFactory {
+  if (cdpPort !== undefined && config.browser.browserName !== 'chromium') {
+    throw new Error(
+      'cdpPort is only supported for Chromium-based browsers (chrome, msedge, chromium).'
+    );
+  }
+  const localConfig = cloneBrowserConfig(config, {
+    remoteEndpoint: undefined,
+    cdpEndpoint: undefined,
+    isolated: mode === 'isolated',
+  });
+  if (cdpPort !== undefined) {
+    const args = (localConfig.browser.launchOptions.args ?? []).filter(
+      (arg) => !REMOTE_DEBUGGING_PORT_ARG_PATTERN.test(arg)
+    );
+    args.push(`--remote-debugging-port=${cdpPort}`);
+    localConfig.browser.launchOptions.args = args;
+  }
+  return contextFactory(localConfig);
+}
+
 export function connectableContextFactories(
   config: FullConfig
 ): [BrowserContextFactory, ...BrowserContextFactory[]] {
@@ -105,24 +134,8 @@ export function connectableContextFactories(
       )
     );
   }
-  add(
-    contextFactory(
-      cloneBrowserConfig(config, {
-        remoteEndpoint: undefined,
-        cdpEndpoint: undefined,
-        isolated: true,
-      })
-    )
-  );
-  add(
-    contextFactory(
-      cloneBrowserConfig(config, {
-        remoteEndpoint: undefined,
-        cdpEndpoint: undefined,
-        isolated: false,
-      })
-    )
-  );
+  add(createLocalContextFactory(config, 'isolated'));
+  add(createLocalContextFactory(config, 'persistent'));
   return factories as [BrowserContextFactory, ...BrowserContextFactory[]];
 }
 export type ClientInfo = { name?: string; version?: string; rootPath?: string };
