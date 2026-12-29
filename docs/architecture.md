@@ -24,7 +24,7 @@ MCP schemas are compacted once and cached by schema identity. Nested annotation 
 
 ## Browser lifecycle
 
-With `--connect-tool`, `browser_connect` switches between the configured default, persistent, isolated, CDP, and extension connection methods. The `cdp` method can attach either to an endpoint configured before server start (`--cdp-endpoint`) or to a runtime target supplied in the call (`cdpPort` for loopback or `cdpEndpoint` for an arbitrary CDP URL), so attaching does not require an MCP restart. While a browser is open, the first connection change per session is rejected with an instruction to confirm before repeating the call; switching before the browser is open does not require confirmation. Repeating an identical connection selection is a no-op. Standard, remote, CDP, and extension-relay modes implement the same backend contract. Hidden tool lookup uses the complete registry in every mode.
+With `--connect-tool`, `browser_connect` switches between the configured default, persistent, isolated, CDP, and extension connection methods. The `cdp` method can attach either to an endpoint configured before server start (`--cdp-endpoint`) or to a runtime target supplied in the call (`cdpPort` for loopback or `cdpEndpoint` for an arbitrary CDP URL), so attaching does not require an MCP restart. While a browser is open, connection changes are rejected and callers must close it with `browser_close` first; switching before the browser is open does not require closing it. Repeating an identical connection selection is a no-op. Standard, remote, CDP, and extension-relay modes implement the same backend contract. Hidden tool lookup uses the complete registry in every mode.
 
 ### Fixed CDP port for test automation
 
