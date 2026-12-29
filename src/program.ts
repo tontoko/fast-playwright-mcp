@@ -1,6 +1,9 @@
 import { Option, program } from 'commander';
 
-import { contextFactory } from './browser-context-factory.js';
+import {
+  connectableContextFactories,
+  contextFactory,
+} from './browser-context-factory.js';
 import {
   BrowserServerBackend,
   type FactoryList,
@@ -168,7 +171,7 @@ program
     }
     try {
       const config = await resolveCLIConfig(options);
-      if (options.extension) {
+      if (options.extension && !options.connectTool) {
         await runWithExtension(config);
         return;
       }
@@ -180,10 +183,12 @@ program
       const browserContextFactory = contextFactory(config);
       let serverBackendFactory: ServerBackendFactory;
       if (options.connectTool) {
-        const factories: FactoryList = [
-          browserContextFactory,
-          createExtensionContextFactory(config),
-        ];
+        const [primaryFactory, ...otherFactories] =
+          connectableContextFactories(config);
+        const extensionFactory = createExtensionContextFactory(config);
+        const factories: FactoryList = options.extension
+          ? [extensionFactory, primaryFactory, ...otherFactories]
+          : [primaryFactory, ...otherFactories, extensionFactory];
         serverBackendFactory = () =>
           new BrowserServerBackend(config, factories);
       } else {
