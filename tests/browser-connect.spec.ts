@@ -144,6 +144,69 @@ test('browser_connect switches from isolated to the configured CDP browser', asy
   await browserContext.pages()[0]?.close();
 });
 
+test('browser_connect attaches to a runtime CDP port without preconfigured endpoint', async ({
+  startClient,
+  cdpServer,
+  server,
+}) => {
+  const browserContext = await cdpServer.start();
+  const port = Number(new URL(cdpServer.endpoint).port);
+  const { client } = await startClient({ args: ['--connect-tool'] });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'cdp', cdpPort: port },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_navigate',
+      arguments: { url: server.HELLO_WORLD },
+    })
+  ).toHaveResponse({
+    pageState: expect.stringContaining('Hello, world!'),
+  });
+  expect(browserContext.pages()).toHaveLength(1);
+  expect(browserContext.pages()[0].url()).toBe(server.HELLO_WORLD);
+
+  await browserContext.pages()[0]?.close();
+});
+
+test('browser_connect attaches to a runtime CDP endpoint without preconfigured endpoint', async ({
+  startClient,
+  cdpServer,
+  server,
+}) => {
+  const browserContext = await cdpServer.start();
+  const { client } = await startClient({ args: ['--connect-tool'] });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'cdp', cdpEndpoint: cdpServer.endpoint },
+    })
+  ).toHaveResponse({
+    result: 'Successfully changed connection method.',
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_navigate',
+      arguments: { url: server.HELLO_WORLD },
+    })
+  ).toHaveResponse({
+    pageState: expect.stringContaining('Hello, world!'),
+  });
+  expect(browserContext.pages()).toHaveLength(1);
+  expect(browserContext.pages()[0].url()).toBe(server.HELLO_WORLD);
+
+  await browserContext.pages()[0]?.close();
+});
+
 test('local context factories reject cdpPort for non-Chromium browsers', () => {
   const config = resolveConfig({ browser: { browserName: 'firefox' } });
   expect(() => createLocalContextFactory(config, 'persistent', 9222)).toThrow(
@@ -151,7 +214,7 @@ test('local context factories reject cdpPort for non-Chromium browsers', () => {
   );
 });
 
-test('browser_connect rejects cdpPort without a local connection method', async ({
+test('browser_connect validates runtime CDP options', async ({
   startClient,
 }) => {
   const { client } = await startClient({ args: ['--connect-tool'] });
@@ -164,7 +227,7 @@ test('browser_connect rejects cdpPort without a local connection method', async 
   ).toHaveResponse({
     isError: true,
     result: expect.stringContaining(
-      'cdpPort is only supported for persistent and isolated connection methods.'
+      'cdpPort is only supported for persistent, isolated, and cdp connection methods.'
     ),
   });
 
@@ -176,7 +239,59 @@ test('browser_connect rejects cdpPort without a local connection method', async 
   ).toHaveResponse({
     isError: true,
     result: expect.stringContaining(
-      'Specify a connection method with cdpPort (persistent or isolated).'
+      'Specify a connection method with cdpPort (persistent, isolated, or cdp).'
+    ),
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'persistent', cdpEndpoint: 'http://127.0.0.1:9222' },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'cdpEndpoint is only supported for the cdp connection method.'
+    ),
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { cdpEndpoint: 'http://127.0.0.1:9222' },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Specify a connection method with cdpEndpoint (cdp).'
+    ),
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: {
+        name: 'cdp',
+        cdpPort: 9222,
+        cdpEndpoint: 'http://127.0.0.1:9222',
+      },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'Specify either cdpPort or cdpEndpoint, not both.'
+    ),
+  });
+
+  expect(
+    await client.callTool({
+      name: 'browser_connect',
+      arguments: { name: 'cdp' },
+    })
+  ).toHaveResponse({
+    isError: true,
+    result: expect.stringContaining(
+      'CDP connection requires cdpPort, cdpEndpoint, or a configured --cdp-endpoint.'
     ),
   });
 });

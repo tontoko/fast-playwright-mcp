@@ -114,6 +114,18 @@ export function createLocalContextFactory(
   return contextFactory(localConfig);
 }
 
+export function createCdpContextFactory(
+  config: FullConfig,
+  cdpEndpoint: string
+): BrowserContextFactory {
+  return contextFactory(
+    cloneBrowserConfig(config, {
+      remoteEndpoint: undefined,
+      cdpEndpoint,
+    })
+  );
+}
+
 export function connectableContextFactories(
   config: FullConfig
 ): [BrowserContextFactory, ...BrowserContextFactory[]] {
